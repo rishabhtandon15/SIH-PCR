@@ -29,28 +29,97 @@
             letter-spacing: 0.1rem;
             border-bottom: 2px solid #0f0;
             padding-bottom: 0.5rem;
-            pointer-events: none; /* Allows mouse events to pass through to the canvas */
+            pointer-events: none;
+            z-index: 2;
         }
 
-        #tooltip {
+        .data-panel-container {
             position: absolute;
+            top: 50%;
+            width: 300px;
+            transform: translateY(-50%);
             background-color: rgba(0, 0, 0, 0.7);
             color: #0f0;
-            padding: 10px;
+            padding: 20px;
             border: 1px solid #0f0;
-            border-radius: 5px;
-            pointer-events: none;
-            visibility: hidden;
-            max-width: 300px;
+            border-radius: 10px;
+            box-shadow: 0 0 15px rgba(0, 255, 0, 0.5);
             font-size: 0.9rem;
             line-height: 1.4;
-            transform: translate(-50%, -110%);
+            z-index: 1;
+            overflow-y: auto;
+            max-height: 80vh;
+        }
+        
+        #left-panel {
+            left: 20px;
         }
 
-        #tooltip-title {
-            font-weight: bold;
+        #right-panel {
+            right: 20px;
+        }
+
+        .data-panel-container h2 {
+            margin-top: 0;
+            font-size: 1.2rem;
             text-shadow: 0 0 5px rgba(0, 255, 0, 0.5);
-            margin-bottom: 5px;
+        }
+
+        .data-panel-container ul {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+        }
+
+        .data-panel-container li {
+            margin-bottom: 15px;
+            border-bottom: 1px dotted rgba(0, 255, 0, 0.3);
+            padding-bottom: 10px;
+            cursor: pointer;
+            transition: background-color 0.3s, color 0.3s;
+        }
+        
+        .data-panel-container li.highlighted {
+            background-color: rgba(0, 255, 0, 0.2);
+            color: #fff;
+            box-shadow: 0 0 10px rgba(0, 255, 0, 0.5);
+            border-radius: 5px;
+            padding: 10px;
+        }
+
+        .data-panel-container li:hover {
+            background-color: rgba(0, 255, 0, 0.1);
+        }
+
+        .data-panel-container li:last-child {
+            border-bottom: none;
+            padding-bottom: 0;
+        }
+
+        .data-panel-container a {
+            color: #00ff00;
+            text-decoration: none;
+            font-weight: bold;
+            display: block;
+            margin-top: 5px;
+            transition: color 0.3s;
+        }
+
+        .data-panel-container a:hover {
+            color: #fff;
+            text-shadow: 0 0 5px #fff;
+        }
+        
+        .data-index {
+            display: inline-block;
+            color: #000;
+            font-weight: bold;
+            border-radius: 50%;
+            width: 25px;
+            height: 25px;
+            text-align: center;
+            line-height: 25px;
+            margin-right: 10px;
         }
 
         canvas {
@@ -66,9 +135,15 @@
     <div id="heading-panel">
         API Integration
     </div>
-    <div id="tooltip">
-        <div id="tooltip-title"></div>
-        <div id="tooltip-content"></div>
+    
+    <div id="left-panel" class="data-panel-container">
+        <h2>Data Points (1-5)</h2>
+        <ul id="data-list-left"></ul>
+    </div>
+    
+    <div id="right-panel" class="data-panel-container">
+        <h2>Data Points (6-10)</h2>
+        <ul id="data-list-right"></ul>
     </div>
 
     <script>
@@ -154,11 +229,36 @@
         mainGroup.add(sphere);
 
         // Create a new set of dots for the excel data
-        const dataPointsGeometry = new THREE.BufferGeometry();
-        const positions = [];
-        const dataIndices = [];
+        const dataPointsGroup = new THREE.Group();
         
-        // Distribute the data points evenly along the equator of the sphere
+        // Function to create a 3D sprite with a number on it
+        function createNumberSprite(number) {
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            const size = 64; // Power of 2
+            canvas.width = size;
+            canvas.height = size;
+            
+            // Add a greenish shadow effect
+            context.shadowColor = '#00FF00'; 
+            context.shadowBlur = 10;
+            context.shadowOffsetX = 0;
+            context.shadowOffsetY = 0;
+
+            context.fillStyle = '#FFD700'; // Golden text color
+            context.textAlign = 'center';
+            context.textBaseline = 'middle';
+            context.font = 'bold 36px Arial';
+            context.fillText(number, size / 2, size / 2);
+
+            const texture = new THREE.CanvasTexture(canvas);
+            const material = new THREE.SpriteMaterial({ map: texture, transparent: true, blending: THREE.AdditiveBlending });
+            const sprite = new THREE.Sprite(material);
+            sprite.scale.set(0.7, 0.7, 1); // Make the sprite a little larger
+            return sprite;
+        }
+
+        // Distribute the data points and their labels
         const radius = 2; // Matches the sphere's radius
         const numPoints = excelData.length;
         for (let i = 0; i < numPoints; i++) {
@@ -166,24 +266,19 @@
             const x = radius * Math.cos(angle);
             const y = 0;
             const z = radius * Math.sin(angle);
-            positions.push(x, y, z);
-            dataIndices.push(i);
+
+            // Create a small group for each data point and its label
+            const pointGroup = new THREE.Group();
+            pointGroup.userData = { index: i }; // Store the index for raycasting
+
+            // Create the number sprite and position it slightly in front of the dot
+            const numberSprite = createNumberSprite(i + 1);
+            numberSprite.position.set(x, y, z);
+            pointGroup.add(numberSprite);
+
+            dataPointsGroup.add(pointGroup);
         }
-
-        dataPointsGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-        dataPointsGeometry.setAttribute('dataIndex', new THREE.Float32BufferAttribute(dataIndices, 1));
-
-        const dataPointsMaterial = new THREE.PointsMaterial({
-            color: 0xFFD700, // Changed color to white
-            size: 0.2,
-            sizeAttenuation: true,
-            blending: THREE.AdditiveBlending,
-            transparent: true,
-            opacity: 0.9,
-        });
-
-        const dataPoints = new THREE.Points(dataPointsGeometry, dataPointsMaterial);
-        mainGroup.add(dataPoints);
+        mainGroup.add(dataPointsGroup);
 
         // Position the camera
         camera.position.z = 5;
@@ -193,13 +288,8 @@
         let previousMousePosition = { x: 0, y: 0 };
         const raycaster = new THREE.Raycaster();
         const mouse = new THREE.Vector2();
-        const tooltip = document.getElementById('tooltip');
-        const tooltipTitle = document.getElementById('tooltip-title');
-        const tooltipContent = document.getElementById('tooltip-content');
 
-        let hoveredObject = null;
-
-        // Handle mouse down event
+        // This part handles the rotation
         document.addEventListener('mousedown', (e) => {
             isDragging = true;
             previousMousePosition = {
@@ -208,54 +298,15 @@
             };
         });
 
-        // Handle mouse up event
         document.addEventListener('mouseup', () => {
             isDragging = false;
         });
 
-        // Handle mouse move event for rotation and hover detection
         document.addEventListener('mousemove', (e) => {
-            if (!isDragging) {
-                // Update the mouse position for raycasting
-                mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
-                mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
-                
-                // Raycast to find intersections with data points
-                raycaster.setFromCamera(mouse, camera);
-                const intersects = raycaster.intersectObject(dataPoints);
-
-                if (intersects.length > 0) {
-                    const intersectedPoint = intersects[0];
-                    const index = intersectedPoint.index;
-                    const data = excelData[index];
-
-                    if (hoveredObject !== dataPoints) {
-                        hoveredObject = dataPoints;
-                        document.body.style.cursor = 'pointer';
-                    }
-
-                    // Update tooltip content and position
-                    tooltipTitle.innerText = data.ministry;
-                    tooltipContent.innerText = data.insights;
-                    tooltip.style.left = `${e.clientX}px`;
-                    tooltip.style.top = `${e.clientY}px`;
-                    tooltip.style.visibility = 'visible';
-
-                } else {
-                    if (hoveredObject) {
-                        hoveredObject = null;
-                        document.body.style.cursor = 'move';
-                        tooltip.style.visibility = 'hidden';
-                    }
-                }
-            }
-            
-            // This part handles the rotation
             if (isDragging) {
                 const deltaX = e.clientX - previousMousePosition.x;
                 const deltaY = e.clientY - previousMousePosition.y;
 
-                // Rotate the group, which contains both the wireframe and the dots
                 mainGroup.rotation.y += deltaX * 0.005;
                 mainGroup.rotation.x += deltaY * 0.005;
 
@@ -266,34 +317,80 @@
             }
         });
 
-        // Handle click event to open the website link
+        // Function to update the panel highlighting
+        function highlightDataEntry(index) {
+            document.querySelectorAll('.data-panel-container li').forEach(li => {
+                li.classList.remove('highlighted');
+            });
+            const element = document.getElementById(`data-item-${index + 1}`);
+            if (element) {
+                element.classList.add('highlighted');
+            }
+        }
+
+        // Handle click event on dots
         document.addEventListener('click', (e) => {
             if (!isDragging) {
+                // Update the mouse position for raycasting
+                mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
                 raycaster.setFromCamera(mouse, camera);
-                const intersects = raycaster.intersectObject(dataPoints);
+                const intersects = raycaster.intersectObjects(dataPointsGroup.children, true);
 
                 if (intersects.length > 0) {
-                    const index = intersects[0].index;
-                    const url = excelData[index].link;
-                    window.open(url, '_blank');
+                    const intersectedObject = intersects[0].object;
+                    // Find the parent group which holds the index
+                    let pointGroup = intersectedObject.parent;
+                    while (pointGroup && !pointGroup.userData.hasOwnProperty('index')) {
+                        pointGroup = pointGroup.parent;
+                    }
+                    if (pointGroup) {
+                        const index = pointGroup.userData.index;
+                        highlightDataEntry(index);
+                        const url = excelData[index].link;
+                        window.open(url, '_blank');
+                    }
                 }
             }
         });
 
+        // Populate the data panels
+        const dataListLeft = document.getElementById('data-list-left');
+        const dataListRight = document.getElementById('data-list-right');
+
+        excelData.forEach((item, index) => {
+            const li = document.createElement('li');
+            li.id = `data-item-${index + 1}`;
+            li.innerHTML = `
+                <span class="data-index">${index + 1}</span>
+                <strong>${item.ministry}</strong>
+                <p>${item.insights}</p>
+                <a href="${item.link}" target="_blank">View Website</a>
+            `;
+            
+            li.addEventListener('click', () => {
+                highlightDataEntry(index);
+                // Also trigger the website visit
+                const url = excelData[index].link;
+                window.open(url, '_blank');
+            });
+
+            if (index < 5) {
+                dataListLeft.appendChild(li);
+            } else {
+                dataListRight.appendChild(li);
+            }
+        });
+        
         // Main animation loop
         const animate = function () {
             requestAnimationFrame(animate);
 
-            // Rotate the group continuously if not dragging
             if (!isDragging) {
                 mainGroup.rotation.x += 0.002;
                 mainGroup.rotation.y += 0.002;
             }
-
-            // Animate the size of the points for a pulsing effect
-            const time = performance.now() * 0.001;
-            // The size multiplier is now 0.1 to make the points bigger
-            dataPointsMaterial.size = (Math.sin(time) + 2.5) * 0.1;
 
             renderer.render(scene, camera);
         };
@@ -305,7 +402,6 @@
             renderer.setSize(window.innerWidth, window.innerHeight);
         });
 
-        // Start the animation loop when the window is loaded
         window.onload = function() {
             animate();
         };
